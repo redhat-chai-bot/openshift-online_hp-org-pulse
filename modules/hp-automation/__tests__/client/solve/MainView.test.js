@@ -538,7 +538,10 @@ describe('AgentContent', () => {
         'OCPBUGS: Two Node Fencing',
         'OCPBUGS: Two Node with Arbiter',
         'OCPBUGS: Logical Volume Manager Storage',
-        'OCPBUGS: Topology Transitions'
+        'OCPBUGS: Topology Transitions',
+        'OCPBUGS: Documentation / MicroShift',
+        'OCPBUGS: Documentation / LVM Storage',
+        'OCPBUGS: MicroShift / (any subcomponent)'
       ])
       // Same element and styling as a team's repo tooltip.
       const repos = teamButton(wrapper, 'Edge & Ecosystem').get('[role="tooltip"]')
@@ -555,6 +558,39 @@ describe('AgentContent', () => {
       await teamButton(wrapper, 'HyperShift').trigger('click')
       expect(renderedKeys(wrapper)).toEqual(['OCPBUGS-502', 'OCPEDGE-501'])
       await teamButton(wrapper, 'All Teams').trigger('click')
+      expect(wrapper.findAll('.text-2xl')[0].text()).toBe(String(sampleData.metrics.totalIssues))
+    })
+
+    it('lists OCPBUGS rows in Edge documentation components and MicroShift subcomponents once each, and only in the Jira view', async () => {
+      const docsIssues = [
+        row('OCPBUGS-510', { components: ['Documentation / MicroShift'] }),
+        row('OCPBUGS-511', { components: ['Documentation / LVM Storage'], agentState: 'in-progress', status: 'In Progress' }),
+        row('OCPBUGS-512', { components: ['MicroShift / Networking'] }),
+        // Several matching components still make one row.
+        row('OCPBUGS-513', { components: ['MicroShift', 'MicroShift / Storage', 'Documentation / MicroShift'] }),
+        // Lookalikes that the Jira view must not list.
+        row('OCPBUGS-514', { components: ['MicroShift / '] }),
+        row('OCPBUGS-515', { components: ['MicroShift/Networking'] }),
+        row('OCPBUGS-516', { components: ['Documentation / Microshift'] }),
+        row('OCPBUGS-517', { components: ['Documentation / LVM'] }),
+        row('CNTRLPLANE-510', { components: ['Documentation / MicroShift', 'MicroShift / Networking'] })
+      ]
+      const wrapper = mount(AgentContent, { props: { agentData: { ...sampleData, issues: docsIssues } } })
+      const edge = teamButton(wrapper, 'OpenShift Edge Jira')
+      expect(edge.findAll('.text-xl').map(n => n.text())).toEqual(['4', '1', '0', '—'])
+      await edge.trigger('click')
+      expect(renderedKeys(wrapper)).toEqual(['OCPBUGS-510', 'OCPBUGS-511', 'OCPBUGS-512', 'OCPBUGS-513'])
+      expect(wrapper.findAll('.text-2xl')[0].text()).toBe('4')
+      // The Edge & Ecosystem team matches only its exact component names, so it gains only the MicroShift row.
+      const ecosystem = teamButton(wrapper, 'Edge & Ecosystem')
+      expect(ecosystem.findAll('.text-xl').map(n => n.text())).toEqual(['1', '0', '0', '—'])
+      await ecosystem.trigger('click')
+      expect(renderedKeys(wrapper)).toEqual(['OCPBUGS-513'])
+      // All Teams still lists every row, and its stat cards still come from the server metrics.
+      const allTeams = teamButton(wrapper, 'All Teams')
+      expect(allTeams.findAll('.text-xl')[0].text()).toBe(String(docsIssues.length))
+      await allTeams.trigger('click')
+      expect(renderedKeys(wrapper)).toEqual(docsIssues.map(issue => issue.key))
       expect(wrapper.findAll('.text-2xl')[0].text()).toBe(String(sampleData.metrics.totalIssues))
     })
 

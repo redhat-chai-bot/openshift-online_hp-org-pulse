@@ -28,7 +28,8 @@ sections can share lives in `client/common/`, with its tests in
 `__tests__/client/common/`. `openshiftEdge.js` holds the OpenShift Edge Jira projects
 (OCPEDGE and USHIFT) and the exact OCPBUGS component names from the Solve page's
 **Edge & Ecosystem** team, which spreads them into its own lists and keeps matching its
-components in any project. `server/index.js`
+components in any project. It also holds the OCPBUGS component names and prefixes that
+only the Solve page's **OpenShift Edge Jira** view matches. `server/index.js`
 serves each section's API under `/api/modules/hp-automation/<section>/` and gives each
 refresh job a section prefix (for example `hp-automation:refine-refresh`). Core keeps one
 export hook per module, so the sections share one that runs each section's hook and
@@ -73,16 +74,22 @@ See [the snapshot format](DATA-FORMATS.md#agentic-bug-refinement--bug-refinement
 
 On the **Solve** page, an **OpenShift Edge Jira** box follows the team boxes. It is a
 Jira view rather than a team: it lists the Solve rows whose Jira key is in OCPEDGE or
-USHIFT, and OCPBUGS rows with one of the exact Edge component names in
-`client/common/openshiftEdge.js` (`inOpenShiftEdgeComponent`), whether or not they have a
-linked pull request. Like the Solve intake, it does not filter by issue type. It never
-uses a row's repository-derived team, so bot pull request rows count only through an
-OCPEDGE or USHIFT key and `NO-JIRA` rows never count. Selecting it narrows the stat cards
-and the table like a team box. Where team boxes show their repositories on hover or
-focus, its tooltip shows its Jira scope: the Edge projects, then one line per OCPBUGS
-Edge component. The **Edge & Ecosystem** team box keeps matching bot pull requests by
-repository and Jira rows by its projects and components in any project, and the page
-reads no Refine data.
+USHIFT, and OCPBUGS rows with at least one Edge Jira component, whether or not they have a
+linked pull request. An Edge Jira component is one of the exact Edge component names,
+`Documentation / MicroShift`, `Documentation / LVM Storage`, or a name that starts with
+`MicroShift /` and a space, then a nonempty subcomponent, such as
+`MicroShift / Networking`; names are case-sensitive.
+The lists and `inOpenShiftEdgeJiraComponent` are in `client/common/openshiftEdge.js`. A row
+counts once however many of its components match. Like the Solve intake, it does not
+filter by issue type. It never uses a row's repository-derived team, so bot pull request
+rows count only through an OCPEDGE or USHIFT key and `NO-JIRA` rows never count.
+Selecting it narrows the stat cards and the table like a team box. Where team boxes show
+their repositories on hover or focus, its tooltip shows its Jira scope: the Edge
+projects, then one line per exact OCPBUGS component name, then one line per component
+prefix. The **Edge & Ecosystem** team box keeps matching bot pull requests by repository
+and Jira rows by its projects and its exact component names in any project; the
+documentation names and the `MicroShift /` prefix do not add rows to it. The page reads
+no Refine data.
 
 The **Bug Pipeline Guide** and **Bug Pipeline** pages live in the `pipeline` section.
 The pipeline has no Jira client, refresh job, or storage of its own:

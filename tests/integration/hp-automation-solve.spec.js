@@ -161,7 +161,10 @@ test.describe('Jira Solve Agent Module @hp-automation', () => {
       'OCPBUGS: Two Node Fencing',
       'OCPBUGS: Two Node with Arbiter',
       'OCPBUGS: Logical Volume Manager Storage',
-      'OCPBUGS: Topology Transitions'
+      'OCPBUGS: Topology Transitions',
+      'OCPBUGS: Documentation / MicroShift',
+      'OCPBUGS: Documentation / LVM Storage',
+      'OCPBUGS: MicroShift / (any subcomponent)'
     ])
     await page.mouse.move(0, 0)
     await expect(tooltip).toBeHidden()
@@ -181,6 +184,79 @@ test.describe('Jira Solve Agent Module @hp-automation', () => {
     await page.getByRole('button', { name: /^Edge & Ecosystem/ }).click()
     await expect(page.getByRole('link', { name: 'CNTRLPLANE-43', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'microshift#9543', exact: true })).toBeVisible()
+    expect(page.errors).toHaveLength(0)
+  })
+
+  test('reports OpenShift Edge Jira rows in Edge documentation components and MicroShift subcomponents', async ({ page }) => {
+    // Each box's label and its total, wip, merged, and merge rate cells, in box order.
+    const boxStats = () => page.locator('.px-6.pt-6.grid > button').evaluateAll(buttons => buttons.map(button => [
+      button.querySelector('.text-sm.font-semibold').textContent.trim(),
+      [...button.querySelectorAll('.text-xl')].map(cell => cell.textContent.trim())
+    ]))
+
+    await page.goto('/#/hp-automation/solve')
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByRole('link', { name: 'TRT-1001', exact: true })).toBeVisible()
+    const before = Object.fromEntries(await boxStats())
+
+    const matching = [
+      ['OCPBUGS-60051', ['Documentation / MicroShift']],
+      ['OCPBUGS-60052', ['Documentation / LVM Storage']],
+      ['OCPBUGS-60053', ['MicroShift / Networking']],
+      // Several matching components still make one row.
+      ['OCPBUGS-60054', ['Documentation / MicroShift', 'MicroShift / Networking', 'MicroShift / Storage']]
+    ]
+    const lookalikes = [
+      ['OCPBUGS-60055', ['MicroShift / ']],
+      ['OCPBUGS-60056', ['MicroShift/Networking']],
+      ['OCPBUGS-60057', ['microshift / Networking']],
+      ['OCPBUGS-60058', ['Documentation / Microshift']],
+      ['OCPBUGS-60059', ['Documentation / LVM']],
+      ['CNTRLPLANE-60051', ['Documentation / MicroShift', 'MicroShift / Networking']]
+    ]
+    const added = [...matching, ...lookalikes]
+    await page.route('**/api/modules/hp-automation/solve/data', async route => {
+      const response = await route.fetch()
+      const data = await response.json()
+      const issue = ([key, components]) => ({ key, summary: `Example ${key}`, status: 'New', issueType: 'Bug', priority: 'Normal', labels: ['issue-for-agent'], components, assignee: null, agentState: 'new', processed: false })
+      await route.fulfill({ response, json: { ...data, issues: [...data.issues, ...added.map(issue)] } })
+    })
+    await page.reload()
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByRole('link', { name: 'OCPBUGS-60051', exact: true })).toBeVisible()
+    const afterEntries = await boxStats()
+    const after = Object.fromEntries(afterEntries)
+
+    // The same boxes, in the same order: no box or row is added for the new names.
+    expect(afterEntries.map(([label]) => label)).toEqual(Object.keys(before))
+    // The OpenShift Edge Jira box counts the four matching rows once each.
+    expect(before['OpenShift Edge Jira']).toEqual(['0', '0', '0', '—'])
+    expect(after['OpenShift Edge Jira']).toEqual(['4', '0', '0', '—'])
+    // All Teams still counts every row; the new rows are New and have no PR.
+    const [allTotal, ...allRest] = before['All Teams']
+    expect(after['All Teams']).toEqual([String(Number(allTotal) + added.length), ...allRest])
+    // Every team box, including Edge & Ecosystem, keeps its counts.
+    for (const [label, stats] of Object.entries(before)) {
+      if (label !== 'OpenShift Edge Jira' && label !== 'All Teams') expect(after[label], label).toEqual(stats)
+    }
+
+    const edge = page.getByRole('button', { name: /^OpenShift Edge Jira/ })
+    await edge.click()
+    const keys = page.locator('tbody tr td:first-child')
+    await expect(keys).toHaveText(matching.map(([key]) => key))
+    await expect(page.getByRole('link', { name: 'OCPBUGS-60054', exact: true })).toHaveCount(1)
+    await expect(page.locator('.p-6.grid.gap-4 .text-2xl').first()).toHaveText('4')
+
+    await page.getByRole('button', { name: /^Edge & Ecosystem/ }).click()
+    for (const [key] of added) {
+      await expect(page.getByRole('link', { name: key, exact: true })).toHaveCount(0)
+    }
+
+    await page.getByRole('button', { name: /^All Teams/ }).click()
+    await expect(page.locator('tbody tr')).toHaveCount(Number(allTotal) + added.length)
+    for (const [key] of added) {
+      await expect(page.getByRole('link', { name: key, exact: true })).toHaveCount(1)
+    }
     expect(page.errors).toHaveLength(0)
   })
 

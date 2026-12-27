@@ -241,7 +241,10 @@
 <script setup>
 import { computed, ref } from 'vue';
 import LoadingOverlay from '@shared/client/components/LoadingOverlay.vue';
-import { OPENSHIFT_EDGE_COMPONENTS, OPENSHIFT_EDGE_PROJECTS, inOpenShiftEdgeComponent } from '../../common/openshiftEdge.js';
+import {
+  OPENSHIFT_EDGE_COMPONENTS, OPENSHIFT_EDGE_JIRA_COMPONENT_PREFIXES, OPENSHIFT_EDGE_JIRA_COMPONENTS,
+  OPENSHIFT_EDGE_PROJECTS, inOpenShiftEdgeJiraComponent
+} from '../../common/openshiftEdge.js';
 
 const props = defineProps({
   agentData: { type: Object, default: null },
@@ -319,18 +322,24 @@ const TEAMS = [
 
 // OpenShift Edge Jira is a Jira view, not a team: it never trusts a row's repository-derived
 // `team`. It matches rows of any issue type whose Jira key is in an OpenShift Edge project, and
-// OCPBUGS rows with an exact OpenShift Edge component, whether or not they have a linked PR. Bot
-// PR rows carry no components, so they match only through an Edge project key, and NO-JIRA rows
-// never match.
+// OCPBUGS rows with an OpenShift Edge Jira component (an exact name, or MicroShift / followed by a
+// nonempty subcomponent), whether or not they have a linked PR. A row counts once however many of
+// its components match. Bot PR rows carry no components, so they match only through an Edge
+// project key, and NO-JIRA rows never match.
 const EDGE_JIRA_VIEW = { key: 'openshift-edge-jira', label: 'OpenShift Edge Jira' };
-// Its tooltip lists the Jira scope where team boxes list repos: the Edge projects, then each OCPBUGS component.
-const EDGE_JIRA_SCOPE = [OPENSHIFT_EDGE_PROJECTS.join(', '), ...OPENSHIFT_EDGE_COMPONENTS.map(component => `OCPBUGS: ${component}`)];
+// Its tooltip lists the Jira scope where team boxes list repos: the Edge projects, then each
+// exact OCPBUGS component, then each OCPBUGS component prefix.
+const EDGE_JIRA_SCOPE = [
+  OPENSHIFT_EDGE_PROJECTS.join(', '),
+  ...OPENSHIFT_EDGE_JIRA_COMPONENTS.map(component => `OCPBUGS: ${component}`),
+  ...OPENSHIFT_EDGE_JIRA_COMPONENT_PREFIXES.map(prefix => `OCPBUGS: ${prefix}(any subcomponent)`)
+];
 // A Jira key: project, then number.
 const KEY_RE = /^([A-Z][A-Z0-9]*)-(\d+)$/;
 
 function isOpenShiftEdgeJiraRow(issue) {
   const project = KEY_RE.exec(issue.key || '')?.[1];
-  return OPENSHIFT_EDGE_PROJECTS.includes(project) || inOpenShiftEdgeComponent({ project, components: issue.components });
+  return OPENSHIFT_EDGE_PROJECTS.includes(project) || inOpenShiftEdgeJiraComponent({ project, components: issue.components });
 }
 
 // Table columns, in render order. Each `key` matches a SORTERS entry, so the
